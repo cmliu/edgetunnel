@@ -1,4 +1,4 @@
-﻿const Version = '2026-11-24 19:46:56';
+﻿const Version = '2026-12-15 15:09:14';
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false;
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
 const Pages静态页面 = 'https://edt-pages.github.io', EDT_版本号 = Number(String(Version).replace(/\D+/g, ''));
@@ -75,15 +75,15 @@ export default {
 			const 反代上下文 = await 反代参数获取(url, userID, 默认反代IP, 默认反代兜底);
 			log(`[WebSocket] 命中请求: ${url.pathname}${url.search}`);
 			return await 处理WS请求(request, userID, url, 反代上下文);
-		} else if (管理员密码 && !访问路径.startsWith('admin/') && 访问路径 !== 'login' && request.method === 'POST') {// gRPC/叉HTTP代理
+		} else if (管理员密码 && !访问路径.startsWith('admin/') && 访问路径 !== 'login' && request.method === 'POST') {// gRPC/埃克斯HTTP代理
 			const 反代上下文 = await 反代参数获取(url, userID, 默认反代IP, 默认反代兜底);
-			const 命中叉HTTP特征 = !!request.headers.get(本机标识头) || !!url.searchParams.get(本机标识键);
-			if (!命中叉HTTP特征 && contentType.startsWith('application/grpc')) {
+			const 命中埃克斯HTTP特征 = !!request.headers.get(本机标识头) || !!url.searchParams.get(本机标识键);
+			if (!命中埃克斯HTTP特征 && contentType.startsWith('application/grpc')) {
 				log(`[gRPC] 命中请求: ${url.pathname}${url.search}`);
 				return await 处理gRPC请求(request, userID, 反代上下文);
 			}
-			log(`[叉HTTP] 命中请求: ${url.pathname}${url.search}`);
-			return await 处理叉HTTP请求(request, userID, 反代上下文);
+			log(`[埃克斯HTTP] 命中请求: ${url.pathname}${url.search}`);
+			return await 处理埃克斯HTTP请求(request, userID, 反代上下文);
 		} else {
 			if (url.protocol === 'http:') return Response.redirect(url.href.replace(`http://${url.hostname}`, `https://${url.hostname}`), 301);
 			if (!管理员密码) return fetch(Pages静态页面 + '/noADMIN').then(r => { const headers = new Headers(r.headers); headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate'); headers.set('Pragma', 'no-cache'); headers.set('Expires', '0'); return new Response(r.body, { status: 404, statusText: r.statusText, headers }) });
@@ -533,77 +533,69 @@ export default {
 		return new Response(await nginx(), { status: 200, headers: { 'Content-Type': 'text/html; charset=UTF-8' } });
 	}
 };
-///////////////////////////////////////////////////////////////////////叉HTTP传输数据///////////////////////////////////////////////
-const HPACKHuffman码长 = [
-	13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28, 28, 30, 28, 28,
-	28, 28, 28, 28, 28, 28, 30, 28, 28, 28, 28, 28, 28, 28, 28, 28,
-	6, 10, 10, 12, 13, 6, 8, 11, 10, 10, 8, 11, 8, 6, 6, 6,
-	5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 7, 8, 15, 6, 12, 10,
-	13, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
-	7, 7, 7, 7, 7, 7, 7, 7, 8, 7, 8, 13, 19, 13, 14, 6,
-	15, 5, 6, 5, 6, 5, 6, 6, 6, 5, 7, 7, 6, 6, 6, 5,
-	6, 7, 6, 5, 5, 6, 7, 7, 7, 7, 7, 15, 11, 14, 13, 28,
-	20, 22, 20, 20, 22, 22, 22, 23, 22, 23, 23, 23, 23, 23, 24, 23,
-	24, 24, 22, 23, 24, 23, 23, 23, 23, 21, 22, 23, 22, 23, 23, 24,
-	22, 21, 20, 22, 22, 23, 23, 21, 23, 22, 22, 24, 21, 22, 23, 23,
-	21, 21, 22, 21, 23, 22, 23, 23, 20, 22, 22, 22, 23, 22, 22, 23,
-	26, 26, 20, 19, 22, 23, 22, 25, 26, 26, 26, 27, 27, 26, 24, 25,
-	19, 21, 26, 27, 27, 26, 27, 24, 21, 21, 26, 26, 28, 27, 27, 27,
-	20, 24, 20, 21, 22, 21, 21, 23, 22, 22, 25, 25, 24, 24, 26, 23,
-	26, 27, 26, 26, 27, 27, 27, 27, 27, 28, 27, 27, 27, 27, 27, 26,
-	30
-];
-
+///////////////////////////////////////////////////////////////////////埃克斯HTTP传输数据///////////////////////////////////////////////
 function 获取本机标识(yourUUID) {
 	return [yourUUID.slice(1, 7), '_' + yourUUID.slice(25, 31)];
 }
 
-function 计算HPACKHuffman字节长度(字符串) {
-	const 字节 = new TextEncoder().encode(字符串);
-	let 总位数 = 0;
-	for (let i = 0; i < 字节.length; i++) {
-		总位数 += HPACKHuffman码长[字节[i]];
-	}
-	return Math.ceil(总位数 / 8);
-}
-
-function 提取叉HTTPPadding值(request, 本机标识头, 本机标识键) {
+function 校验埃克斯HTTP填充(request, 本机标识头, 本机标识键) {
+	let 填充值 = '';
 	const 头值 = request.headers.get(本机标识头);
 	if (头值) {
+		填充值 = 头值;
 		try {
 			const 解析URL = new URL(头值, 'https://x.invalid');
 			const 查询值 = 解析URL.searchParams.get(本机标识键);
-			if (查询值) return 查询值;
+			if (查询值) 填充值 = 查询值;
 		} catch (e) { }
-		return 头值;
+	} else {
+		const 请求URL = new URL(request.url);
+		填充值 = 请求URL.searchParams.get(本机标识键) || '';
 	}
-	const 请求URL = new URL(request.url);
-	return 请求URL.searchParams.get(本机标识键) || '';
+	if (!填充值) return true;
+	const 字节 = new TextEncoder().encode(填充值);
+	let 总位数 = 0;
+	for (let i = 0; i < 字节.length; i++) {
+		总位数 += [
+			13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28, 28, 30, 28, 28,
+			28, 28, 28, 28, 28, 28, 30, 28, 28, 28, 28, 28, 28, 28, 28, 28,
+			6, 10, 10, 12, 13, 6, 8, 11, 10, 10, 8, 11, 8, 6, 6, 6,
+			5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 7, 8, 15, 6, 12, 10,
+			13, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
+			7, 7, 7, 7, 7, 7, 7, 7, 8, 7, 8, 13, 19, 13, 14, 6,
+			15, 5, 6, 5, 6, 5, 6, 6, 6, 5, 7, 7, 6, 6, 6, 5,
+			6, 7, 6, 5, 5, 6, 7, 7, 7, 7, 7, 15, 11, 14, 13, 28,
+			20, 22, 20, 20, 22, 22, 22, 23, 22, 23, 23, 23, 23, 23, 24, 23,
+			24, 24, 22, 23, 24, 23, 23, 23, 23, 21, 22, 23, 22, 23, 23, 24,
+			22, 21, 20, 22, 22, 23, 23, 21, 23, 22, 22, 24, 21, 22, 23, 23,
+			21, 21, 22, 21, 23, 22, 23, 23, 20, 22, 22, 22, 23, 22, 22, 23,
+			26, 26, 20, 19, 22, 23, 22, 25, 26, 26, 26, 27, 27, 26, 24, 25,
+			19, 21, 26, 27, 27, 26, 27, 24, 21, 21, 26, 26, 28, 27, 27, 27,
+			20, 24, 20, 21, 22, 21, 21, 23, 22, 22, 25, 25, 24, 24, 26, 23,
+			26, 27, 26, 26, 27, 27, 27, 27, 27, 28, 27, 27, 27, 27, 27, 26,
+			30
+		][字节[i]];
+	}
+	const 长度 = Math.ceil(总位数 / 8);
+	return 长度 >= 98 && 长度 <= 1002;
 }
 
-function 校验叉HTTPPadding(request, 本机标识头, 本机标识键) {
-	const padding值 = 提取叉HTTPPadding值(request, 本机标识头, 本机标识键);
-	if (!padding值) return true;
-	const huffman长度 = 计算HPACKHuffman字节长度(padding值);
-	return huffman长度 >= 98 && huffman长度 <= 1002;
-}
-
-const 叉HTTPBase62字符集 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-function 生成叉HTTPPadding串(长度) {
-	const 字符集长度 = 叉HTTPBase62字符集.length;
+const Base62字符集 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+function 生成埃克斯HTTP填充串(长度) {
+	const 字符集长度 = Base62字符集.length;
 	let 结果 = '';
 	for (let i = 0; i < 长度; i++) {
-		结果 += 叉HTTPBase62字符集[Math.floor(Math.random() * 字符集长度)];
+		结果 += Base62字符集[Math.floor(Math.random() * 字符集长度)];
 	}
 	return 结果;
 }
 
-async function 处理叉HTTP请求(request, yourUUID, 反代上下文 = {}) {
+async function 处理埃克斯HTTP请求(request, yourUUID, 反代上下文 = {}) {
 	if (!request.body) return new Response('Bad Request', { status: 400 });
 	const [本机标识头, 本机标识键] = 获取本机标识(yourUUID);
-	if (!校验叉HTTPPadding(request, 本机标识头, 本机标识键)) return new Response('Bad Request', { status: 400 });
+	if (!校验埃克斯HTTP填充(request, 本机标识头, 本机标识键)) return new Response('Bad Request', { status: 400 });
 	const reader = request.body.getReader();
-	const 首包 = await 读取叉HTTP首包(reader, yourUUID);
+	const 首包 = await 读取埃克斯HTTP首包(reader, yourUUID);
 	if (!首包) {
 		try { reader.releaseLock() } catch (e) { }
 		return new Response('Invalid request', { status: 400 });
@@ -632,11 +624,11 @@ async function 处理叉HTTP请求(request, yourUUID, 反代上下文 = {}) {
 
 	try {
 		const 响应URL = new URL('https://x.invalid/');
-		响应URL.searchParams.set(本机标识键, 生成叉HTTPPadding串(100 + Math.floor(Math.random() * 901)));
+		响应URL.searchParams.set(本机标识键, 生成埃克斯HTTP填充串(100 + Math.floor(Math.random() * 901)));
 		responseHeaders.set(本机标识头, 响应URL.toString());
 	} catch (e) { }
 
-	if (首包.isUDP) return 处理叉HTTPUDP请求(首包, reader, request, 反代上下文, responseHeaders);
+	if (首包.isUDP) return 处理埃克斯HTTPUDP请求(首包, reader, request, 反代上下文, responseHeaders);
 
 	try { reader.releaseLock() } catch (e) { }
 
@@ -656,7 +648,7 @@ async function 处理叉HTTP请求(request, yourUUID, 反代上下文 = {}) {
 	try {
 		socket = await forwardataTCP(首包.hostname, 首包.port, 首包.rawData, 占位WS, 首包.respHeader, remoteConnWrapper, yourUUID, request, 反代上下文, 首包.协议 === 'trojan', 首包.原始数据, true);
 	} catch (err) {
-		log(`[叉HTTP-Pipe] 连接失败: ${err?.message || err}`);
+		log(`[埃克斯HTTP-Pipe] 连接失败: ${err?.message || err}`);
 		清理(err);
 		return new Response('bad gateway', { status: 502 });
 	}
@@ -714,7 +706,7 @@ async function 处理叉HTTP请求(request, yourUUID, 反代上下文 = {}) {
 	return new Response(响应流.readable, { status: 200, headers: responseHeaders });
 }
 
-function 处理叉HTTPUDP请求(首包, reader, request, 反代上下文, responseHeaders) {
+function 处理埃克斯HTTPUDP请求(首包, reader, request, 反代上下文, responseHeaders) {
 	const 木马UDP上下文 = { 缓存: new Uint8Array(0), 反代地址: 反代上下文.木马反代地址 };
 	return new Response(new ReadableStream({
 		async start(controller) {
@@ -767,7 +759,7 @@ function 处理叉HTTPUDP请求(首包, reader, request, 反代上下文, respon
 				}
 			} catch (err) {
 				转发失败 = true;
-				log(`[叉HTTP转发] 处理失败: ${err?.message || err}`);
+				log(`[埃克斯HTTP转发] 处理失败: ${err?.message || err}`);
 				closeSocketQuietly(叉桥);
 			} finally {
 				const 保持木马UDP反代下行 = !转发失败 && 首包.协议 === 'trojan' && 木马UDP上下文.反代地址 && 木马UDP上下文.反代Socket;
@@ -821,7 +813,7 @@ function 开始TCP连接世代(remoteConnWrapper) {
 	return { generation, downlinkDrain };
 }
 
-async function 读取叉HTTP首包(reader, token) {
+async function 读取埃克斯HTTP首包(reader, token) {
 	const decoder = 魏烈思文本解码器;
 
 	const 尝试解析魏烈思首包 = (data) => {
@@ -1276,8 +1268,8 @@ function 解码WS早期数据(header, token) {
 	}
 	if (!bytes) {
 		let normalized = header.replace(/-/g, '+').replace(/_/g, '/');
-		const padding = normalized.length % 4;
-		if (padding) normalized += '='.repeat(4 - padding);
+		const 填充 = normalized.length % 4;
+		if (填充) normalized += '='.repeat(4 - 填充);
 		let binaryString;
 		try {
 			binaryString = atob(normalized);
@@ -3500,11 +3492,11 @@ function poly1305Mac(key, message) {
 function chacha20Poly1305Encrypt(key, nonce, plaintext, additionalData) {
 	const polyKey = chacha20Block(key, 0, nonce).slice(0, 32),
 		ciphertext = chacha20Xor(key, nonce, plaintext),
-		aadPadding = (16 - additionalData.length % 16) % 16,
-		ciphertextPadding = (16 - ciphertext.length % 16) % 16,
-		macData = new Uint8Array(additionalData.length + aadPadding + ciphertext.length + ciphertextPadding + 16);
-	macData.set(additionalData, 0), macData.set(ciphertext, additionalData.length + aadPadding);
-	const lengthView = new DataView(macData.buffer, additionalData.length + aadPadding + ciphertext.length + ciphertextPadding);
+		aad填充 = (16 - additionalData.length % 16) % 16,
+		ciphertext填充 = (16 - ciphertext.length % 16) % 16,
+		macData = new Uint8Array(additionalData.length + aad填充 + ciphertext.length + ciphertext填充 + 16);
+	macData.set(additionalData, 0), macData.set(ciphertext, additionalData.length + aad填充);
+	const lengthView = new DataView(macData.buffer, additionalData.length + aad填充 + ciphertext.length + ciphertext填充);
 	lengthView.setBigUint64(0, BigInt(additionalData.length), !0), lengthView.setBigUint64(8, BigInt(ciphertext.length), !0);
 	const tag = poly1305Mac(polyKey, macData);
 	return concatBytes(ciphertext, tag)
@@ -3515,11 +3507,11 @@ function chacha20Poly1305Decrypt(key, nonce, ciphertext, additionalData) {
 	const tag = ciphertext.slice(-16),
 		encryptedData = ciphertext.slice(0, -16),
 		polyKey = chacha20Block(key, 0, nonce).slice(0, 32),
-		aadPadding = (16 - additionalData.length % 16) % 16,
-		ciphertextPadding = (16 - encryptedData.length % 16) % 16,
-		macData = new Uint8Array(additionalData.length + aadPadding + encryptedData.length + ciphertextPadding + 16);
-	macData.set(additionalData, 0), macData.set(encryptedData, additionalData.length + aadPadding);
-	const lengthView = new DataView(macData.buffer, additionalData.length + aadPadding + encryptedData.length + ciphertextPadding);
+		aad填充 = (16 - additionalData.length % 16) % 16,
+		ciphertext填充 = (16 - encryptedData.length % 16) % 16,
+		macData = new Uint8Array(additionalData.length + aad填充 + encryptedData.length + ciphertext填充 + 16);
+	macData.set(additionalData, 0), macData.set(encryptedData, additionalData.length + aad填充);
+	const lengthView = new DataView(macData.buffer, additionalData.length + aad填充 + encryptedData.length + ciphertext填充);
 	lengthView.setBigUint64(0, BigInt(additionalData.length), !0), lengthView.setBigUint64(8, BigInt(encryptedData.length), !0);
 	const expectedTag = poly1305Mac(polyKey, macData);
 	let diff = 0;
@@ -4073,13 +4065,13 @@ function isIPv4(value) {
 	return parts.length === 4 && parts.every(part => /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255);
 }
 
-function turnStunPadding(length) {
+function turnStun填充(length) {
 	return -length & 3;
 }
 
 function createTurnStunAttribute(type, value) {
 	const body = 数据转Uint8Array(value);
-	const attribute = new Uint8Array(4 + body.byteLength + turnStunPadding(body.byteLength));
+	const attribute = new Uint8Array(4 + body.byteLength + turnStun填充(body.byteLength));
 	const view = new DataView(attribute.buffer);
 	view.setUint16(0, type);
 	view.setUint16(2, body.byteLength);
@@ -4137,7 +4129,7 @@ async function readTurnStunMessage(reader, bufferedData = null, timeoutMessage =
 		const length = view.getUint16(offset + 2);
 		if (offset + 4 + length > messageBuffer.byteLength) break;
 		attributes[type] = messageBuffer.slice(offset + 4, offset + 4 + length);
-		offset += 4 + length + turnStunPadding(length);
+		offset += 4 + length + turnStun填充(length);
 	}
 	return {
 		message: { type: view.getUint16(0), attributes },
@@ -4800,11 +4792,11 @@ function 获取传输协议配置(配置 = {}) {
 	const 是gRPC = 配置.传输协议 === 'grpc';
 	const [本机标识头, 本机标识键] = 获取本机标识(配置.UUID);
 	const 叉混淆JSON = {
-		"xPaddingObfsMode": true,
-		"xPaddingMethod": "tokenish",
-		"xPaddingPlacement": "queryInHeader",
-		"xPaddingHeader": 本机标识头,
-		"xPaddingKey": 本机标识键
+		"x填充ObfsMode": true,
+		"x填充Method": "tokenish",
+		"x填充Placement": "queryInHeader",
+		"x填充Header": 本机标识头,
+		"x填充Key": 本机标识键
 	};
 	if (配置.连接复用.启用 === true) 叉混淆JSON.xmux = 配置.连接复用.xmux;
 	return {
@@ -6590,7 +6582,7 @@ async function html1101(host, 访问IP) {
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <link rel="stylesheet" id="cf_styles-css" href="/cdn-cgi/styles/cf.errors.css" />
 <!--[if lt IE 9]><link rel="stylesheet" id='cf_styles-ie-css' href="/cdn-cgi/styles/cf.errors.ie.css" /><![endif]-->
-<style>body{margin:0;padding:0}</style>
+<style>body{margin:0;填充:0}</style>
 
 
 <!--[if gte IE 10]><!-->
