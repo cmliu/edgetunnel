@@ -532,9 +532,11 @@ export default {
 			// 只处理文本类型的响应
 			if (/text|javascript|json|xml/.test(内容类型)) {
 				const 响应内容 = (await 反代响应.text()).replaceAll(反代URL.host, url.host);
-				const 响应头 = { ...Object.fromEntries(反代响应.headers), 'Cache-Control': 'no-store' };
-				delete 响应头['content-encoding'];
-				delete 响应头['content-length'];
+				const 响应头 = new Headers(反代响应.headers);
+				响应头.set('Cache-Control', 'no-store');
+				响应头.delete('content-encoding');
+				响应头.delete('content-length');
+				响应头.delete('transfer-encoding');
 				return new Response(响应内容, { status: 反代响应.status, headers: 响应头 });
 			}
 			return 反代响应;
