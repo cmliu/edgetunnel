@@ -4792,11 +4792,11 @@ function 获取传输协议配置(配置 = {}) {
 	const 是gRPC = 配置.传输协议 === 'grpc';
 	const [本机标识头, 本机标识键] = 获取本机标识(配置.UUID);
 	const 叉混淆JSON = {
-		"x填充ObfsMode": true,
-		"x填充Method": "tokenish",
-		"x填充Placement": "queryInHeader",
-		"x填充Header": 本机标识头,
-		"x填充Key": 本机标识键
+		"xPaddingObfsMode": true,
+		"xPaddingMethod": "tokenish",
+		"xPaddingPlacement": "queryInHeader",
+		"xPaddingHeader": 本机标识头,
+		"xPaddingKey": 本机标识键
 	};
 	if (配置.连接复用.启用 === true) 叉混淆JSON.xmux = 配置.连接复用.xmux;
 	return {
