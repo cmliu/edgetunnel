@@ -321,6 +321,7 @@ export default {
 						config_JSON = await 读取config_JSON(env, host, userID, UA);
 						if (作为优选订阅生成器) ctx.waitUntil(请求日志记录(env, request, 访问IP, 'Get_Best_SUB', config_JSON, false));
 						else ctx.waitUntil(请求日志记录(env, request, 访问IP, 'Get_SUB', config_JSON));
+						const 当前订阅配置 = config_JSON;
 						const ua = UA.toLowerCase();
 						const responseHeaders = {
 							"content-type": "text/plain; charset=utf-8",
@@ -354,7 +355,10 @@ export default {
 						if (!ua.includes('mozilla')) responseHeaders["Content-Disposition"] = `attachment; filename*=utf-8''${encodeURIComponent(config_JSON.优选订阅生成.SUBNAME)}`;
 						const 协议类型 = ((url.searchParams.has('surge') || ua.includes('surge')) && config_JSON.协议类型 !== 'ss') ? 'tro' + 'jan' : config_JSON.协议类型;
 						let 订阅内容 = '';
-						if (订阅类型 === 'mixed') {
+						if (订阅类型 === 'mihomo-fallback') {
+							订阅内容 = 构建MihomoFallbackYAML(当前订阅配置);
+							responseHeaders["content-type"] = 'application/x-yaml; charset=utf-8';
+						} else if (订阅类型 === 'mixed') {
 							const TLS分片参数 = config_JSON.TLS分片 == 'Shadowrocket' ? `&fragment=${encodeURIComponent('1,40-60,30-50,tlshello')}` : config_JSON.TLS分片 == 'Happ' ? `&fragment=${encodeURIComponent('3,1,tlshello')}` : '';
 							let 完整优选IP = [], 其他节点LINK = '', 反代IP池 = [];
 
@@ -472,7 +476,7 @@ export default {
 							}
 						}
 
-						if (!ua.includes('subconverter') && 用户客户端请求订阅) {
+						if (订阅类型 !== 'mihomo-fallback' && !ua.includes('subconverter') && 用户客户端请求订阅) {
 							const 打乱后HOSTS = [...config_JSON.HOSTS].sort(() => Math.random() - 0.5);
 							let 替换域名计数 = 0, 当前随机HOST = null;
 							订阅内容 = 订阅内容
@@ -5346,7 +5350,11 @@ function Surge订阅配置文件热补丁(content, url, config_JSON) {
 async function 请求日志记录(env, request, 访问IP, 请求类型 = "Get_SUB", config_JSON, 是否写入KV日志 = true) {
 	try {
 		const 当前时间 = new Date();
-		const 日志内容 = { TYPE: 请求类型, IP: 访问IP, ASN: `AS${request.cf.asn || '0'} ${request.cf.asOrganization || 'Unknown'}`, CC: `${request.cf.country || 'N/A'} ${request.cf.city || 'N/A'}`, URL: request.url, UA: request.headers.get('User-Agent') || 'Unknown', TIME: 当前时间.getTime() };
+		const 日志URL = new URL(request.url);
+		for (const key of 日志URL.searchParams.keys()) {
+			if (['token', 'uuid'].includes(key.toLowerCase())) 日志URL.searchParams.set(key, '***');
+		}
+		const 日志内容 = { TYPE: 请求类型, IP: 访问IP, ASN: `AS${request.cf.asn || '0'} ${request.cf.asOrganization || 'Unknown'}`, CC: `${request.cf.country || 'N/A'} ${request.cf.city || 'N/A'}`, URL: 日志URL.toString(), UA: request.headers.get('User-Agent') || 'Unknown', TIME: 当前时间.getTime() };
 		if (config_JSON.TG.启用) {
 			try {
 				const TG_TXT = await env.KV.get('tg.json');
@@ -5604,7 +5612,91 @@ async function DoH查询(域名, 记录类型, DoH解析服务 = "https://cloudf
 	}
 }
 
+const MIHOMO_FALLBACK线路 = Object.freeze([
+	Object.freeze({ name: 'Primary-SG', proxyIP: '139.59.118.255:443' }),
+	Object.freeze({ name: 'Backup-SG', proxyIP: '128.1.186.55:443' }),
+	Object.freeze({ name: 'Emergency-SG', proxyIP: 'ProxyIP.SG.CMLiussss.net' }),
+]);
+
+function 组合节点路径(基础路径, 路径反代参数, 反代查询参数 = '', 启用0RTT = false) {
+	const normalizedPath = 基础路径 === '/' ? '' : 基础路径.replace(/\/+(?=\?|$)/, '').replace(/\/+$/, '');
+	const [路径部分, ...查询数组] = normalizedPath.split('?');
+	const 查询部分 = 查询数组.length ? '?' + 查询数组.join('?') : '';
+	const 最终查询部分 = 反代查询参数 ? (查询部分 ? 查询部分 + '&' + 反代查询参数 : '?' + 反代查询参数) : 查询部分;
+	return (路径部分 || '/') + (路径部分 && 路径反代参数 ? '/' : '') + 路径反代参数 + 最终查询部分 + (启用0RTT ? (最终查询部分 ? '&' : '?') + 'ed=2560' : '');
+}
+
+function 构建MihomoFallback节点(config, name, proxyIP) {
+	const host = config.HOST;
+	const tls = config.TLS !== false;
+	const path = 组合节点路径(config.PATH || '/', config.反代.路径模板.PROXYIP.replace('{{IP:PORT}}', proxyIP), '', config.启用0RTT);
+	const node = {
+		name, type: 'v' + 'le' + 'ss', server: host,
+		port: Number(config.PORT || (tls ? 443 : 80)), uuid: config.UUID,
+		encryption: 'none', network: 'ws', tls,
+		'skip-cert-verify': Boolean(config.跳过证书验证),
+		'client-fingerprint': config.Fingerprint || 'chrome',
+		udp: Boolean(config.订阅转换配置?.UDP),
+		'ws-opts': { path, headers: { Host: host } },
+	};
+	if (tls) node.servername = config.SNI || host;
+	if (config.ALPN) node.alpn = config.ALPN.split(',').map(item => item.trim()).filter(Boolean);
+	return node;
+}
+
+function YAML标量(value) {
+	if (typeof value === 'string') return JSON.stringify(value);
+	if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+	if (value === null) return 'null';
+	throw new TypeError('不支持的 YAML 标量');
+}
+
+function YAML序列化行(value, indent = 0) {
+	const prefix = ' '.repeat(indent);
+	if (Array.isArray(value)) {
+		if (value.length === 0) return [`${prefix}[]`];
+		const lines = [];
+		for (const item of value) {
+			if (item === null || typeof item !== 'object') lines.push(`${prefix}- ${YAML标量(item)}`);
+			else {
+				const child = YAML序列化行(item, indent + 2);
+				lines.push(`${prefix}- ${child[0].slice(indent + 2)}`, ...child.slice(1));
+			}
+		}
+		return lines;
+	}
+	if (typeof value === 'object' && value !== null) {
+		const entries = Object.entries(value);
+		if (entries.length === 0) return [`${prefix}{}`];
+		const lines = [];
+		for (const [key, item] of entries) {
+			if (item !== null && typeof item === 'object') {
+				if (item.length === 0 || (!Array.isArray(item) && Object.keys(item).length === 0)) lines.push(`${prefix}${key}: ${Array.isArray(item) ? '[]' : '{}'}`);
+				else lines.push(`${prefix}${key}:`, ...YAML序列化行(item, indent + 2));
+			} else lines.push(`${prefix}${key}: ${YAML标量(item)}`);
+		}
+		return lines;
+	}
+	return [`${prefix}${YAML标量(value)}`];
+}
+
+function 构建MihomoFallbackYAML(config) {
+	const proxies = MIHOMO_FALLBACK线路.map(line => 构建MihomoFallback节点(config, line.name, line.proxyIP));
+	const output = {
+		mode: 'rule', 'log-level': 'info', ipv6: false, 'allow-lan': false,
+		proxies,
+		'proxy-groups': [{
+			name: 'SG-Fallback', type: 'fallback', proxies: MIHOMO_FALLBACK线路.map(line => line.name),
+			url: 'https://www.gstatic.com/generate_204', 'expected-status': 204,
+			interval: 60, timeout: 5000, 'max-failed-times': 3, lazy: false,
+		}],
+		rules: ['MATCH,SG-Fallback'],
+	};
+	return YAML序列化行(output).join('\n') + '\n';
+}
+
 async function 读取config_JSON(env, hostname, userID, UA = "Mozilla/5.0", 重置配置 = false) {
+	let config_JSON;
 	const _p = 特征码字典[0];
 	const xmux默认值 = {
 		maxConnections: 4,
@@ -5799,11 +5891,7 @@ async function 读取config_JSON(env, hostname, userID, UA = "Mozilla/5.0", 重�
 	}
 
 	config_JSON.PATH = config_JSON.PATH.replace(路径反代参数, '').replace('//', '/');
-	const normalizedPath = config_JSON.PATH === '/' ? '' : config_JSON.PATH.replace(/\/+(?=\?|$)/, '').replace(/\/+$/, '');
-	const [路径部分, ...查询数组] = normalizedPath.split('?');
-	const 查询部分 = 查询数组.length ? '?' + 查询数组.join('?') : '';
-	const 最终查询部分 = 反代查询参数 ? (查询部分 ? 查询部分 + '&' + 反代查询参数 : '?' + 反代查询参数) : 查询部分;
-	config_JSON.完整节点路径 = (路径部分 || '/') + (路径部分 && 路径反代参数 ? '/' : '') + 路径反代参数 + 最终查询部分 + (config_JSON.启用0RTT ? (最终查询部分 ? '&' : '?') + 'ed=2560' : '');
+	config_JSON.完整节点路径 = 组合节点路径(config_JSON.PATH, 路径反代参数, 反代查询参数, config_JSON.启用0RTT);
 
 	if (!config_JSON.TLS分片 && config_JSON.TLS分片 !== null) config_JSON.TLS分片 = null;
 	const TLS分片参数 = config_JSON.TLS分片 == 'Shadowrocket' ? `&fragment=${encodeURIComponent('1,40-60,30-50,tlshello')}` : config_JSON.TLS分片 == 'Happ' ? `&fragment=${encodeURIComponent('3,1,tlshello')}` : '';
