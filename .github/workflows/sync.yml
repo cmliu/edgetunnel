@@ -1,3 +1,4 @@
+
 name: Upstream Sync
 
 permissions:
@@ -7,6 +8,10 @@ on:
   schedule:
     - cron: "0 0 * * *" # every day
   workflow_dispatch:
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
 
 jobs:
   sync_latest_from_upstream:
@@ -19,26 +24,48 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
-          ref: main
+          ref: upstream-sync
 
       - name: Sync upstream changes
         run: |
+          set -euo pipefail
           git config user.name "GH Action - Upstream Sync"
           git config user.email "action@github.com"
 
           git remote add upstream https://github.com/cmliu/edgetunnel.git
           git fetch upstream main
 
-          if git diff --quiet HEAD upstream/main; then
-            # 内容和上游一致，直接对齐，顺带清理历史分叉留下的多余 merge commit
-            git reset --hard upstream/main
-            git push --force-with-lease origin main
-          else
-            # 有本地修改，保持原来的合并方式，不覆盖任何人的改动
-            if ! git pull --no-rebase upstream main; then
-              echo "[Error] 合并上游变更产生冲突，自动同步已暂停，请手动 Sync Fork 并解决冲突。"
-              echo "[Error] Merge conflict detected while syncing upstream. Please sync your fork manually and resolve the conflicts."
-              exit 1
-            fi
-            git push origin main
+          current_sha="$(git rev-parse HEAD)"
+          upstream_sha="$(git rev-parse upstream/main)"
+          remote_before="$(git ls-remote origin refs/heads/upstream-sync | awk '{print $1}')"
+
+          if [ -z "$remote_before" ] || [ "$remote_before" != "$current_sha" ]; then
+            echo "[Error] Remote upstream-sync is missing or differs from the checkout."
+            exit 1
           fi
+
+          if [ "$current_sha" = "$upstream_sha" ]; then
+            echo "upstream-sync is already up to date; no push required."
+            exit 0
+          fi
+
+          if ! git merge --ff-only upstream/main; then
+            echo "[Error] upstream-sync has diverged from upstream/main; stopping without force push."
+            exit 1
+          fi
+
+          merged_sha="$(git rev-parse HEAD)"
+          if [ "$merged_sha" != "$upstream_sha" ]; then
+            echo "[Error] Fast-forward result does not match upstream/main; no push attempted."
+            exit 1
+          fi
+
+          git push origin upstream-sync
+          remote_after="$(git ls-remote origin refs/heads/upstream-sync | awk '{print $1}')"
+
+          if [ "$remote_after" != "$upstream_sha" ]; then
+            echo "[Error] Remote SHA verification failed after push."
+            exit 1
+          fi
+
+          echo "Synced upstream-sync successfully: $remote_after"
